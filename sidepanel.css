@@ -1056,30 +1056,31 @@ body {
   box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
 }
 
-/* Hover Preview Tooltip - Positioned BELOW Chips now */
+/* Hover & Click Preview Popover - Positioned ABOVE Input Area */
 .context-preview {
   position: absolute;
-  top: calc(100% + 8px);
+  bottom: calc(100% + 10px);
+  top: auto;
   left: 0;
   right: 0;
   width: auto;
   background: var(--surface-color);
   border: 1px solid var(--border-color);
-  border-radius: 20px;
+  border-radius: 16px;
   padding: 0;
   color: var(--text-main);
   font-size: 13px;
   line-height: 1.6;
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.25),
+    0 -12px 36px rgba(0, 0, 0, 0.25),
     0 0 0 1px var(--border-color);
   pointer-events: auto;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(-8px) scale(0.98);
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(8px) scale(0.98);
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s;
   z-index: 2000;
-  max-height: 350px;
+  max-height: 320px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -1146,9 +1147,9 @@ body {
 }
 
 .file-indicator {
-  margin-top: 12px;
+  margin-top: 8px;
   padding: 12px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-radius: 12px;
   font-size: 13px;
@@ -1164,13 +1165,8 @@ body {
 }
 
 .context-chip:hover .context-preview,
-.context-preview.visible {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0) scale(1);
-}
-
-.context-chip:hover .context-preview {
+.context-chip .context-preview.visible,
+.context-preview:hover {
   opacity: 1;
   visibility: visible;
   transform: translateY(0) scale(1);
@@ -1743,11 +1739,25 @@ optgroup option {
 }
 
 .form-group label {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-muted);
   margin-bottom: 10px;
+}
+
+.api-key-last4 {
+  font-family: var(--font-body, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-primary);
+  background: var(--bg-secondary);
+  padding: 2px 8px;
+  border-radius: 6px;
+  letter-spacing: 0.5px;
+  border: 1px solid var(--border-color);
 }
 
 .form-group input,

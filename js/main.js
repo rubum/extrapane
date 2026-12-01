@@ -37,11 +37,28 @@ state.tasks = []; // Active background processing tasks
 state.notifications = []; // User notifications
 
 
+/** Updates the display hint for the last 4 characters of the Gemini API Key. */
+function updateApiKeyLast4() {
+  if (!elements.apiKeyInput || !elements.apiKeyLast4) return;
+  const val = elements.apiKeyInput.value ? elements.apiKeyInput.value.trim() : '';
+  if (val.length >= 4) {
+    elements.apiKeyLast4.textContent = `•••• ${val.slice(-4)}`;
+    elements.apiKeyLast4.style.display = 'inline-block';
+  } else if (val.length > 0) {
+    elements.apiKeyLast4.textContent = `•••• ${val}`;
+    elements.apiKeyLast4.style.display = 'inline-block';
+  } else {
+    elements.apiKeyLast4.textContent = '';
+    elements.apiKeyLast4.style.display = 'none';
+  }
+}
+
 // --- Initialization ---
 
 /** Loads user settings and conversation history on startup. */
 loadSettings((loadedState) => {
   if (loadedState.userApiKey) elements.apiKeyInput.value = loadedState.userApiKey;
+  updateApiKeyLast4();
   if (loadedState.ollamaUrl) elements.ollamaUrlInput.value = loadedState.ollamaUrl;
   if (loadedState.ollamaModel) elements.ollamaModelInput.value = loadedState.ollamaModel;
   if (loadedState.gcloudApiKey) elements.gcloudApiKeyInput.value = loadedState.gcloudApiKey;
@@ -1520,6 +1537,44 @@ window.addEventListener('drop', async (e) => {
   }
 });
 
+// Clipboard Paste Event Listener for Images & Documents
+window.addEventListener('paste', async (e) => {
+  // Do not intercept text inputs in settings or modals
+  if (e.target && e.target.tagName === 'INPUT' && e.target.id !== 'chatInput') {
+    return;
+  }
+
+  const clipboardData = e.clipboardData || window.clipboardData;
+  if (!clipboardData) return;
+
+  const items = clipboardData.items;
+  if (!items || items.length === 0) return;
+
+  const filesToProcess = [];
+
+  for (const item of items) {
+    if (item.kind === 'file') {
+      const file = item.getAsFile();
+      if (file) {
+        let fileName = file.name;
+        if (!fileName || fileName === 'image.png' || fileName === 'blob') {
+          const ext = file.type ? (file.type.split('/')[1] || 'png').split(';')[0] : 'png';
+          const timeStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          fileName = `pasted_image_${timeStr}.${ext}`;
+        }
+        const renamedFile = new File([file], fileName, { type: file.type });
+        filesToProcess.push(renamedFile);
+      }
+    }
+  }
+
+  if (filesToProcess.length > 0) {
+    e.preventDefault();
+    showToast(`Processing ${filesToProcess.length} pasted file${filesToProcess.length > 1 ? 's' : ''}...`);
+    await handleFiles(filesToProcess);
+  }
+});
+
 // Webcam Modal Listeners
 elements.closeWebcamBtn.addEventListener('click', () => WebcamModal.close());
 elements.startRecordingBtn.addEventListener('click', () => WebcamModal.toggleRecording());
@@ -2279,6 +2334,15 @@ function renderContextChips() {
     const name = ctx.name || "";
     const subtext = name ? name : (ctx.id ? `#${ctx.id}` : (ctx.className ? `.${ctx.className.split(' ')[0]}` : tag));
 
+    // Thumbnail icon for images directly in chip text
+    let iconHtml = '';
+    if (ctx.base64Images && ctx.base64Images.length > 0) {
+      const img = ctx.base64Images[0];
+      iconHtml = `<img src="data:${img.mimeType};base64,${img.base64}" style="width: 18px; height: 18px; border-radius: 4px; object-fit: cover; margin-right: 4px; vertical-align: middle;" alt="thumb" />`;
+    } else if (ctx.base64File) {
+      iconHtml = `<span style="margin-right: 4px;">📄</span>`;
+    }
+
     /**
      * What: Generate a preview body that handles both standard text, image previews, and file indicators.
      */
@@ -2288,7 +2352,7 @@ function renderContextChips() {
     if (ctx.base64Images && ctx.base64Images.length > 0) {
       mediaHtml = '<div class="preview-images-container" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">';
       ctx.base64Images.forEach(img => {
-        mediaHtml += `<img src="data:${img.mimeType};base64,${img.base64}" style="max-height: 100px; max-width: 100%; border-radius: 4px; object-fit: contain;" alt="Context Image" />`;
+        mediaHtml += `<img src="data:${img.mimeType};base64,${img.base64}" style="max-height: 160px; max-width: 100%; border-radius: 8px; object-fit: contain; border: 1px solid var(--border-color);" alt="Context Image" />`;
       });
       mediaHtml += '</div>';
     } else if (ctx.base64File) {
@@ -2306,7 +2370,7 @@ function renderContextChips() {
         </button>` : '';
 
     chip.innerHTML = `
-      <span class="chip-text"><b>${tag}</b> ${subtext}</span>
+      <span class="chip-text">${iconHtml}<b>${tag}</b> ${subtext}</span>
       <button class="remove-chip" data-index="${index}">&times;</button>
       <div class="context-preview">
         <div class="preview-header">
@@ -2322,10 +2386,11 @@ function renderContextChips() {
   });
 }
 
-// Handle chip removal and TTS via delegation
+// Handle chip removal, TTS, and click-to-toggle preview via delegation
 elements.contextContainer.addEventListener('click', (e) => {
   const removeBtn = e.target.closest('.remove-chip');
   const ttsBtn = e.target.closest('.tts-btn');
+  const chip = e.target.closest('.context-chip');
 
   if (removeBtn) {
     const index = parseInt(removeBtn.getAttribute('data-index'));
@@ -2333,6 +2398,7 @@ elements.contextContainer.addEventListener('click', (e) => {
     currentTab.contexts.splice(index, 1);
     saveTabsToStorage();
     renderContextChips();
+    return;
   }
 
   if (ttsBtn) {
@@ -2366,6 +2432,25 @@ elements.contextContainer.addEventListener('click', (e) => {
         ttsBtn.classList.remove('playing');
       });
     }
+    return;
+  }
+
+  if (chip) {
+    const preview = chip.querySelector('.context-preview');
+    if (preview) {
+      const isVisible = preview.classList.contains('visible');
+      document.querySelectorAll('.context-preview').forEach(p => p.classList.remove('visible'));
+      if (!isVisible) {
+        preview.classList.add('visible');
+      }
+    }
+  }
+});
+
+// Close pinned context previews when clicking outside
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.context-chip')) {
+    document.querySelectorAll('.context-preview.visible').forEach(p => p.classList.remove('visible'));
   }
 });
 
@@ -2982,6 +3067,10 @@ if (elements.soundTypeSelect) {
   });
 }
 
+if (elements.apiKeyInput) {
+  elements.apiKeyInput.addEventListener('input', updateApiKeyLast4);
+}
+
 elements.saveSettingsBtn.addEventListener('click', () => {
   saveSettings(
     elements.apiKeyInput.value,
@@ -2998,6 +3087,7 @@ elements.saveSettingsBtn.addEventListener('click', () => {
     elements.soundEnabledInput.checked,
     elements.soundTypeSelect.value
   );
+  updateApiKeyLast4();
   applyTheme(state.userTheme, state.userThemeBgColor);
   applyThemeColor(state.userThemeColor);
   elements.settingsOverlay.classList.add('hidden');
@@ -3005,7 +3095,7 @@ elements.saveSettingsBtn.addEventListener('click', () => {
 });
 
 elements.settingsBtn.addEventListener('click', () => {
-  // Opening the settings modal is handled by CSS/HTML structure or common logic
+  updateApiKeyLast4();
 });
 
 /** Clears the current tab's conversation and contexts. */

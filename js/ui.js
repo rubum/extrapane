@@ -23,6 +23,7 @@ export const elements = {
   closeSettingsBtn: document.getElementById('closeSettingsBtn'),
   saveSettingsBtn: document.getElementById('saveSettingsBtn'),
   apiKeyInput: document.getElementById('apiKey'),
+  apiKeyLast4: document.getElementById('apiKeyLast4'),
   ollamaUrlInput: document.getElementById('ollamaUrl'),
   ollamaModelInput: document.getElementById('ollamaModel'),
   gcloudApiKeyInput: document.getElementById('gcloudApiKey'),
